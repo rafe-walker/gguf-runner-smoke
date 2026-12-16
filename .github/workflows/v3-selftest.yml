@@ -35,9 +35,20 @@ jobs:
           rustc --version
           docker version --format 'docker {{.Server.Version}}'
 
+      # The pre-filter's equivalence check lists the other mutants of a line
+      # with `cargo mutants --list`; its end-to-end test needs the tool. Same
+      # version as the surveys (v3/realwork/README.md), built from crates.io
+      # with its own lock file.
+      - name: Install cargo-mutants
+        run: |
+          set -euo pipefail
+          cargo install --locked cargo-mutants@27.1.0
+          cargo mutants --version
+
       - name: Unit tests (local sandbox)
         env:
           V3_REQUIRE_CARGO: "1"
+          V3_REQUIRE_CARGO_MUTANTS: "1"
         run: |
           set -euo pipefail
           python3 -m unittest discover -v

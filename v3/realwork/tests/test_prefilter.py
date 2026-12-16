@@ -3,6 +3,7 @@ import difflib
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -207,6 +208,18 @@ class PlanUsesPrefilter(unittest.TestCase):
             self.plan(prefilter=self.pf(ids={"privacy-gate-0"}))
 
 
+def have_cargo_mutants():
+    """The equivalence check lists the other mutants of a line with `cargo mutants --list`."""
+    if not shutil.which("cargo"):
+        return False
+    r = subprocess.run(["cargo", "mutants", "--version"], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+# The v3-selftest workflow installs cargo-mutants and sets this, so a runner without it fails, not skips.
+NEED_MUTANTS = os.environ.get("V3_REQUIRE_CARGO_MUTANTS") == "1"
+
+
 class EndToEnd(unittest.TestCase):
     """Real cargo runs: a killable, an equivalent and an unprovable mutant."""
 
@@ -227,6 +240,8 @@ class EndToEnd(unittest.TestCase):
         return P.Prefilter({}, root, self.target, cases=5000, timeout=300)
 
     def test_equivalent_killable_and_suite(self):
+        if not (NEED_MUTANTS or have_cargo_mutants()):
+            self.skipTest("cargo-mutants not installed (set V3_REQUIRE_CARGO_MUTANTS=1 to make this a failure)")
         before = (self.eq_root / "src" / "lib.rs").read_text()
         pf = self.pf(self.eq_root)
         e = pf.one(self.eq["eqfix-equivalent"], None)

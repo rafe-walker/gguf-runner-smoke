@@ -556,6 +556,10 @@ def suite_passes(rec, workdir, target_dir, timeout):
     return r["status"] == "exit" and r["code"] == 0
 
 
+class ListingError(Exception):
+    """cargo-mutants could not list the other mutants of a line (not installed, or the listing failed)."""
+
+
 def same_line_mutants(workdir, rec, cache):
     """Other mutants cargo-mutants makes on the line of rec's mutant: [(name, diff)]."""
     key = (rec["package"], rec["file"])
@@ -563,10 +567,12 @@ def same_line_mutants(workdir, rec, cache):
         r = subprocess.run(["cargo", "mutants", "--list", "--json", "--diff", "-p", rec["package"], "-f", rec["file"]],
                            cwd=str(workdir), capture_output=True, text=True, timeout=300,
                            env=dict(os.environ, CARGO_NET_OFFLINE="true"))
+        if r.returncode != 0:
+            raise ListingError(f"cargo mutants --list exit {r.returncode}: {(r.stderr or r.stdout).strip()[-200:]}")
         try:
-            cache[key] = json.loads(r.stdout) if r.returncode == 0 else []
-        except ValueError:
-            cache[key] = []
+            cache[key] = json.loads(r.stdout)
+        except ValueError as exc:
+            raise ListingError(f"cargo mutants --list printed no JSON: {exc}") from None
     out = []
     for m in cache[key]:
         name = m.get("name") or ""
@@ -637,7 +643,13 @@ class Prefilter:
         # Sensitivity: the same inputs must tell apart every other (compiling) mutant of this line.
         killed, missed = [], []
         mine = _same_code(accept.apply_diff(orig, rec["mutant_diff"]))
-        for name, diff in same_line_mutants(self.workdir, rec, self.listing)[:self.max_siblings]:
+        try:
+            siblings = same_line_mutants(self.workdir, rec, self.listing)
+        except (ListingError, OSError, subprocess.TimeoutExpired) as exc:
+            # no sibling evidence: never "no_difference", and say why rather than look like a weak harness
+            return dict(info, result="insensitive", told_apart=[], not_told_apart=[],
+                        why=f"no difference, but the other mutants of this line could not be listed: {exc}")
+        for name, diff in siblings[:self.max_siblings]:
             try:
                 sib = accept.apply_diff(orig, diff)
             except ValueError:
