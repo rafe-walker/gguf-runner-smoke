@@ -2,6 +2,10 @@
 
 Newest first. Dates are UTC days.
 
+## 2026-12-16
+
+- v3 selftest green again (red on every run since 2026-12-03): the runner never had cargo-mutants, so the pre-filter's end-to-end test could not list the other mutants of a line and got `insensitive` instead of `no_difference`. The workflow now installs cargo-mutants 27.1.0 and requires it (`V3_REQUIRE_CARGO_MUTANTS=1`); the test skips with a reason elsewhere, and a failed listing now says so in the verdict instead of looking like a weak harness.
+
 ## Mutant evaluator: baseline exclusions
 
 - The mutant evaluator no longer calls a whole package `infra` when one of its test targets fails on the unmodified code. Such a target is excluded from every later suite run of that package, listed in the evaluation record, in each grade (`suite_excluded`) and on the board; a repository check that fails at baseline is still `infra`. If no passing target covers the mutated file, the grade is `not_checkable`. Cause in run 47047548090: the privacy-gate `test:cli` tests write scratch dirs under the read-only tree of the suite sandbox.
